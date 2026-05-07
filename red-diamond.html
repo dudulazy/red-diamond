@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>红钻管理系统</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; background: #f0f2f5; color: #1e293b; min-height: 100vh; }
+    .container { max-width: 1300px; margin: 20px auto; padding: 0 20px; }
+    .card { background: #ffffff; border-radius: 12px; padding: 24px 28px; box-shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04); border: 1px solid #e2e8f0; margin-bottom: 20px; }
+    .card h2 { font-size: 0.95rem; color: #1e293b; margin-bottom: 14px; font-weight: 600; }
+    .card h2 span { color: #64748b; }
+    .drop-zone { border: 2px dashed #3b82f6; border-radius: 10px; padding: 22px; text-align: center; color: #94a3b8; font-size: 0.9rem; cursor: pointer; transition: background 0.2s; }
+    .drop-zone:hover, .drop-zone.over { background: #eff6ff; color: #3b82f6; }
+    .drop-zone input { display: none; }
+    .import-tip { margin-top: 8px; font-size: 0.76rem; color: #94a3b8; }
+    .import-tip span { color: #3b82f6; cursor: pointer; text-decoration: underline; }
+    .feishu-row { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+    .feishu-row input { flex: 1; padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 0.88rem; outline: none; background: #fff; color: #1e293b; }
+    .feishu-row input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.1); }
+    .btn-feishu { padding: 8px 18px; background: #3b82f6; color:#fff; border:none; border-radius:8px; cursor:pointer; font-size:0.88rem; white-space:nowrap; transition: background 0.2s; }
+    .btn-feishu:hover { background: #2563eb; }
+    .btn-feishu:disabled { opacity: 0.6; cursor: not-allowed; }
+    .filter-row { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+    .filter-row input, .filter-row select { padding: 7px 12px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 0.85rem; outline: none; background: #fff; color: #1e293b; }
+    .filter-row input:focus, .filter-row select:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.1); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 1100px; }
+    thead { background: #f8fafc; }
+    th { padding: 10px 12px; text-align: left; font-size: 0.78rem; color: #64748b; font-weight: 600; white-space: nowrap; cursor: pointer; user-select: none; border-bottom: 1px solid #e2e8f0; }
+    th.sortable:hover { background: #f1f5f9; }
+    th .sort-icon { margin-left: 4px; opacity: 0.4; }
+    th.asc .sort-icon::after { content: '▲'; }
+    th.desc .sort-icon::after { content: '▼'; }
+    th:not(.asc):not(.desc) .sort-icon::after { content: '⇅'; }
+    td { padding: 9px 12px; font-size: 0.83rem; border-top: 1px solid #f1f5f9; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #334155; }
+    td.wrap { white-space: normal; word-break: break-all; max-width: 220px; }
+    tr:hover td { background: #f8fafc; }
+    .diamond-badge { display: inline-block; background: #eff6ff; color: #2563eb; border-radius: 20px; padding: 2px 10px; font-weight: 600; font-size: 0.82rem; }
+    .status-badge { display: inline-block; border-radius: 20px; padding: 2px 10px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+    .status-已通过 { background: #dcfce7; color: #15803d; }
+    .status-待审批 { background: #fef9c3; color: #a16207; }
+    .status-已拒绝 { background: #fee2e2; color: #dc2626; }
+    .status-已撤回, .status-已取消 { background: #f1f5f9; color: #64748b; }
+    .stat-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .stat-tab { padding: 6px 18px; border-radius: 20px; border: 1px solid #e2e8f0; background: #fff; cursor: pointer; font-size: 0.85rem; color: #64748b; transition: all 0.2s; }
+    .stat-tab:hover { border-color: #3b82f6; color: #3b82f6; }
+    .stat-tab.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+    .stat-table { width: 100%; border-collapse: collapse; }
+    .stat-table th { background: #f8fafc; padding: 9px 14px; text-align: left; font-size: 0.8rem; color: #64748b; font-weight: 600; border-bottom: 1px solid #e2e8f0; }
+    .stat-table td { padding: 9px 14px; font-size: 0.85rem; border-top: 1px solid #f1f5f9; color: #334155; }
+    .stat-table tr:hover td { background: #f8fafc; }
+    .stat-total { font-weight: 700; color: #2563eb; }
+    .btn-del { background: none; border: none; color: #cbd5e1; cursor: pointer; font-size: 1rem; transition: color 0.2s; }
+    .btn-del:hover { color: #ef4444; }
+    .pagination { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 16px; font-size: 0.85rem; color: #64748b; }
+    .pagination button { padding: 6px 14px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; cursor: pointer; font-size: 0.83rem; color: #334155; transition: all 0.2s; }
+    .pagination button:hover:not(:disabled) { border-color: #3b82f6; color: #3b82f6; }
+    .pagination button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .pagination .page-info { padding: 0 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <div class="card">
+      <h2>红钻汇总统计 <span style="font-size:0.8rem;color:#64748b;font-weight:400;">仅统计已通过审批</span></h2>
+      <div class="stat-tabs">
+        <button class="stat-tab active" onclick="switchTab('month')">按月汇总</button>
+        <button class="stat-tab" onclick="switchTab('day')">按日汇总</button>
+      </div>
+      <div id="statContent"></div>
+      <div style="margin-top:12px;font-size:0.8rem;color:#94a3b8;">
+        每天上午 8:00 自动从飞书同步 &nbsp;|&nbsp; <span id="autoUpdateTip">上次自动更新：加载中...</span>
+      </div>
+      <div class="feishu-row" style="margin-top:10px;">
+        <input id="approvalCode" placeholder="飞书审批 approval_code（留空使用默认）" />
+        <button class="btn-feishu" id="feishuBtn" onclick="importFromFeishu()">手动立即同步</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>红钻记录列表 <span id="countBadge" style="font-size:0.8rem;color:#64748b;font-weight:400;"></span></h2>
+      <div class="filter-row">
+        <input id="fNickname" placeholder="昵称筛选" oninput="currentPage=1;renderFiltered()" style="width:140px" />
+        <input id="fUid" placeholder="ID筛选" oninput="currentPage=1;renderFiltered()" style="width:140px" />
+        <input id="fContact" placeholder="申请人筛选" oninput="currentPage=1;renderFiltered()" style="width:140px" />
+        <input id="fMonth" type="month" oninput="currentPage=1;renderFiltered()" />
+        <select id="fStatus" onchange="currentPage=1;renderFiltered()">
+          <option value="">全部状态</option>
+          <option>已通过</option><option>待审批</option><option>已拒绝</option><option>已撤回</option><option>已取消</option>
+        </select>
+        <button onclick="clearFilters()" style="padding:7px 14px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;cursor:pointer;font-size:0.83rem;color:#64748b;">清除筛选</button>
+        <button onclick="exportExcel()" style="padding:7px 14px;border:1px solid #3b82f6;border-radius:8px;background:#3b82f6;color:#fff;cursor:pointer;font-size:0.83rem;">导出 Excel</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>#</th>
+            <th class="sortable" data-key="contact" onclick="sortBy('contact')">申请人<span class="sort-icon"></span></th>
+            <th>部门</th>
+            <th>申请内容</th>
+            <th>申请用途</th>
+            <th>红钻申请背景</th>
+            <th class="sortable" data-key="amount" onclick="sortBy('amount')">申请数量<span class="sort-icon"></span></th>
+            <th class="sortable" data-key="date" onclick="sortBy('date')">交付日期<span class="sort-icon"></span></th>
+            <th class="sortable" data-key="nickname" onclick="sortBy('nickname')">付费昵称<span class="sort-icon"></span></th>
+            <th class="sortable" data-key="uid" onclick="sortBy('uid')">付费ID<span class="sort-icon"></span></th>
+            <th>申请状态</th>
+            <th></th>
+          </tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div id="empty" class="empty">暂无记录</div>
+      <div class="pagination" id="pagination"></div>
+    </div>
+  </div>
+
+  <script>
+    let records = JSON.parse(localStorage.getItem('rd_records') || '[]');
+    let sortKey = 'date', sortDir = -1; // 默认按日期倒序
+    let currentPage = 1;
+    const PAGE_SIZE = 100;
+
+    function save() { localStorage.setItem('rd_records', JSON.stringify(records)); }
+    function esc(s) { const d = document.createElement('div'); d.textContent = s||''; return d.innerHTML; }
+
+    // 从备注中解析昵称和ID
+    function parseNicknameUid(r) {
+      const remark = r.remark || '';
+      // 优先用后端返回的字段
+      let nickname = r.nickname || '';
+      let uid = r.uid || '';
+      // 从备注解析
+      if (!nickname) {
+        const m = remark.match(/昵称[：:]\s*([^\s\n用]+)/);
+        if (m) nickname = m[1].trim();
+      }
+      if (!uid) {
+        const m = remark.match(/(?:用户id|ID|id|uid)[：:]\s*([^\s\n；;，,]+)/i);
+        if (m) uid = m[1].trim();
+      }
+      // 80开头10位数字自动识别为ID
+      if (!uid) {
+        const m = remark.match(/\b(80\d{8})\b/);
+        if (m) uid = m[1];
+      }
+      return { nickname, uid };
+    }
+
+    function getFiltered() {
+      const fn = document.getElementById('fNickname').value.trim().toLowerCase();
+      const fu = document.getElementById('fUid').value.trim().toLowerCase();
+      const fc = document.getElementById('fContact').value.trim().toLowerCase();
+      const fs = document.getElementById('fStatus').value;
+      const fm = document.getElementById('fMonth').value;
+      return records.map((r, i) => {
+        const parsed = parseNicknameUid(r);
+        return { ...r, _nickname: r.nickname || parsed.nickname, _uid: r.uid || parsed.uid, _idx: i };
+      }).filter(r =>
+        (!fn || r._nickname.toLowerCase().includes(fn)) &&
+        (!fu || r._uid.toLowerCase().includes(fu)) &&
+        (!fc || (r.contact||'').toLowerCase().includes(fc)) &&
+        (!fs || r.status === fs) &&
+        (!fm || (r.date||'').startsWith(fm))
+      );
+    }
+
+    function sortBy(key) {
+      const ths = document.querySelectorAll('th[data-key]');
+      if (sortKey === key) {
+        sortDir = sortDir === 1 ? -1 : sortDir === -1 ? 0 : 1;
+      } else {
+        sortKey = key; sortDir = 1;
+      }
+      ths.forEach(th => {
+        th.classList.remove('asc','desc');
+        if (th.dataset.key === sortKey && sortDir !== 0) th.classList.add(sortDir === 1 ? 'asc' : 'desc');
+      });
+      renderFiltered();
+    }
+
+    function renderFiltered() {
+      let rows = getFiltered();
+      if (sortKey && sortDir !== 0) {
+        rows.sort((a, b) => {
+          let va = sortKey === 'nickname' ? a._nickname : sortKey === 'uid' ? a._uid : (a[sortKey] || '');
+          let vb = sortKey === 'nickname' ? b._nickname : sortKey === 'uid' ? b._uid : (b[sortKey] || '');
+          if (sortKey === 'amount') { va = Number(va)||0; vb = Number(vb)||0; }
+          return va < vb ? -sortDir : va > vb ? sortDir : 0;
+        });
+      }
+      const totalRows = rows.length;
+      const totalPages = Math.max(1, Math.ceil(totalRows / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const pageRows = rows.slice(start, start + PAGE_SIZE);
+
+      const tbody = document.getElementById('tbody'), empty = document.getElementById('empty');
+      tbody.innerHTML = '';
+      document.getElementById('countBadge').textContent = `共 ${records.length} 条${totalRows !== records.length ? `，筛选 ${totalRows} 条` : ''}`;
+      if (!totalRows) { empty.style.display = 'block'; document.getElementById('pagination').innerHTML = ''; return; }
+      empty.style.display = 'none';
+      pageRows.forEach((r, i) => {
+        const tr = document.createElement('tr');
+        const sc = 'status-' + (r.status||'');
+        tr.innerHTML = `
+          <td>${start+i+1}</td>
+          <td>${esc(r.contact)}</td>
+          <td>${esc(r.dept)}</td>
+          <td>${esc(r.applyContent)}</td>
+          <td class="wrap">${esc(r.applyUsage)}</td>
+          <td class="wrap">${esc(r.background)}</td>
+          <td><span class="diamond-badge">&#128142; ${esc(r.amount)}</span></td>
+          <td>${esc((r.date||'').slice(0,10))}</td>
+          <td>${esc(r._nickname)}</td>
+          <td>${esc(r._uid)}</td>
+          <td><span class="status-badge ${sc}">${esc(r.status)}</span></td>
+          <td><button class="btn-del" onclick="del(${r._idx})">&#10005;</button></td>`;
+        tbody.appendChild(tr);
+      });
+      // 分页控件
+      const pg = document.getElementById('pagination');
+      if (totalPages <= 1) { pg.innerHTML = ''; return; }
+      pg.innerHTML = `
+        <button onclick="goPage(1)" ${currentPage===1?'disabled':''}>首页</button>
+        <button onclick="goPage(${currentPage-1})" ${currentPage===1?'disabled':''}>上一页</button>
+        <span class="page-info">第 ${currentPage} / ${totalPages} 页</span>
+        <button onclick="goPage(${currentPage+1})" ${currentPage===totalPages?'disabled':''}>下一页</button>
+        <button onclick="goPage(${totalPages})" ${currentPage===totalPages?'disabled':''}>末页</button>`;
+    }
+
+    function goPage(p) { currentPage = p; renderFiltered(); }
+
+    let statTab = 'month';
+    function switchTab(tab) {
+      statTab = tab;
+      document.querySelectorAll('.stat-tab').forEach(b => b.classList.toggle('active', b.textContent.includes(tab === 'month' ? '月' : '日')));
+      renderStat();
+    }
+
+    function renderStat() {
+      const approved = records.filter(r => r.status === '已通过');
+      const groupKey = r => statTab === 'month' ? (r.date||'').slice(0,7) : (r.date||'').slice(0,10);
+      // group by date key, then by background
+      const groups = {};
+      approved.forEach(r => {
+        const k = groupKey(r);
+        if (!k) return;
+        if (!groups[k]) groups[k] = { total: 0, bg: {}, nicknames: {} };
+        const amt = Number(r.amount) || 0;
+        groups[k].total += amt;
+        const bg = r.background || '其他';
+        groups[k].bg[bg] = (groups[k].bg[bg] || 0) + amt;
+        const nick = (r.nickname || r._nickname || '').trim() || (r.uid || r._uid || '').trim() || '未知';
+        groups[k].nicknames[nick] = (groups[k].nicknames[nick] || 0) + amt;
+      });
+      const keys = Object.keys(groups).sort().reverse();
+      if (!keys.length) { document.getElementById('statContent').innerHTML = '<div style="color:#94a3b8;padding:20px;text-align:center">暂无已通过记录</div>'; return; }
+      let html = '<table class="stat-table"><thead><tr><th>' + (statTab==='month'?'月份':'日期') + '</th><th>红钻总量</th><th>申请背景明细</th><th>Top3 付费昵称</th></tr></thead><tbody>';
+      keys.forEach(k => {
+        const g = groups[k];
+        const bgDetail = Object.entries(g.bg).sort((a,b)=>b[1]-a[1]).map(([bg,n])=>`${bg}：${n.toLocaleString()}`).join(' / ');
+        const top3 = Object.entries(g.nicknames).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([nick,n],i)=>`${i+1}. ${nick} ${n.toLocaleString()}`).join('<br>');
+        html += `<tr><td>${k}</td><td class="stat-total">&#128142; ${g.total.toLocaleString()}</td><td style="font-size:0.8rem;color:#64748b">${bgDetail}</td><td style="font-size:0.8rem;color:#334155">${top3||'-'}</td></tr>`;
+      });
+      html += '</tbody></table>';
+      document.getElementById('statContent').innerHTML = html;
+    }
+
+    function clearFilters() {
+      ['fNickname','fUid','fContact'].forEach(id => document.getElementById(id).value = '');
+      document.getElementById('fStatus').value = '';
+      document.getElementById('fMonth').value = '';
+      renderFiltered();
+    }
+
+    function del(i) { if (confirm('确认删除？')) { records.splice(i,1); save(); renderFiltered(); } }
+
+    function parseExcel(file) {
+      const reader = new FileReader();
+      reader.onload = e => {
+        const wb = XLSX.read(e.target.result, { type:'array', cellDates:true });
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1 });
+        let added = 0;
+        rows.forEach((row, i) => {
+          if (i === 0 && isNaN(row[2])) return;
+          const [contact, background, amount, dateRaw, remark, status] = row;
+          if (!contact || !amount) return;
+          let date = dateRaw instanceof Date ? dateRaw.toISOString().slice(0,16).replace('T',' ') : String(dateRaw||'').slice(0,16);
+          records.unshift({ contact:String(contact), background:String(background||''), amount:String(amount), date, remark:String(remark||''), status:String(status||'待审批') });
+          added++;
+        });
+        save(); renderFiltered();
+        alert(`成功导入 ${added} 条记录`);
+        document.getElementById('fileInput').value = '';
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function onFileChange(e) { if (e.target.files[0]) parseExcel(e.target.files[0]); }
+    function onDrop(e) { e.preventDefault(); document.getElementById('dropZone').classList.remove('over'); if (e.dataTransfer.files[0]) parseExcel(e.dataTransfer.files[0]); }
+
+    function downloadTemplate() {
+      const ws = XLSX.utils.aoa_to_sheet([
+        ['联系人','红钻申请背景','申请数量','交付日期','备注','申请状态'],
+        ['user123','常规日常使用',50000,'2026-04-15 10:00','昵称：xxx 用户ID：123456','已通过']
+      ]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '红钻记录');
+      XLSX.writeFile(wb, '红钻导入模板.xlsx');
+    }
+
+    async function importFromFeishu() {
+      const code = document.getElementById('approvalCode').value.trim() || '0470F1C8-EE20-418D-A88A-2F00245B6658';
+      const btn = document.getElementById('feishuBtn');
+      btn.textContent = '导入中...'; btn.disabled = true;
+      try {
+        let pageToken = '', total = 0;
+        do {
+          const url = `http://localhost:3001/api/approvals?approval_code=${encodeURIComponent(code)}&page_size=100${pageToken ? '&page_token='+pageToken : ''}`;
+          const res = await fetch(url);
+          if (!res.ok) { const e = await res.json(); throw new Error(e.error || res.statusText); }
+          const data = await res.json();
+          (data.records || []).forEach(r => { records.unshift(r); total++; });
+          pageToken = data.page_token || '';
+        } while (pageToken);
+        save(); renderFiltered(); renderStat();
+        alert(`成功从飞书导入 ${total} 条记录`);
+      } catch (e) {
+        alert('导入失败：' + e.message);
+      } finally {
+        btn.textContent = '手动立即同步'; btn.disabled = false;
+      }
+    }
+
+    function exportExcel() {
+      const rows = getFiltered();
+      const data = [['申请人','部门','申请内容','申请用途','红钻申请背景','申请数量','交付日期','付费昵称','付费ID','备注','申请状态']];
+      rows.forEach(r => data.push([r.contact, r.dept, r.applyContent, r.applyUsage, r.background, r.amount, (r.date||'').slice(0,10), r._nickname, r._uid, r.remark, r.status]));
+      const ws = XLSX.utils.aoa_to_sheet(data);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '红钻记录');
+      XLSX.writeFile(wb, `红钻记录_${new Date().toISOString().slice(0,10)}.xlsx`);
+    }
+
+    async function loadCachedRecords() {
+      try {
+        const res = await fetch('http://localhost:3001/api/cached-records'.replace('http://localhost:3001', location.hostname === 'localhost' ? 'http://localhost:3001' : '/red-diamond-api'));
+        const data = await res.json();
+        if (data.records && data.records.length) {
+          records = data.records;
+          save();
+          renderFiltered();
+          renderStat();
+        }
+        const tip = document.getElementById('autoUpdateTip');
+        if (data.updatedAt) {
+          tip.textContent = '上次自动更新：' + new Date(data.updatedAt).toLocaleString('zh-CN');
+        } else {
+          tip.textContent = '上次自动更新：暂无';
+        }
+      } catch (e) {
+        document.getElementById('autoUpdateTip').textContent = '自动更新：连接服务器失败';
+      }
+    }
+
+    renderFiltered();
+    renderStat();
+    loadCachedRecords();
+  </script>
+</body>
+</html>
